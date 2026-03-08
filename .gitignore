@@ -17,6 +17,7 @@ env/
 .vscode/
 *.swp
 *.swo
+.idea/*
 
 # ── Model outputs (weights, scalers, charts, metadata) ───────────────────────
 outputs/
