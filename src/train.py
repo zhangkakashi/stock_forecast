@@ -12,7 +12,8 @@ import numpy as np
 from torch.optim import Adam
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 
-from src.config import LR, EPOCHS, PATIENCE, OUTPUT_DIR, MODEL_TYPE, TICKER
+from src import config as cfg
+from src.config import LR, EPOCHS, PATIENCE, OUTPUT_DIR, MODEL_TYPE
 
 
 def _is_hybrid(model) -> bool:
@@ -23,14 +24,14 @@ def _is_hybrid(model) -> bool:
 def get_checkpoint_path(model_type: str = None, ticker: str = None) -> str:
     """Return checkpoint path for the given model type and ticker."""
     mt = (model_type or MODEL_TYPE).lower()
-    tk = (ticker or TICKER).upper()
+    tk = (ticker or cfg.TICKER).upper()
     return os.path.join(OUTPUT_DIR, f"{tk}_best_{mt}.pt")
 
 
 def _meta_path(model_type: str = None, ticker: str = None) -> str:
     """Return the metadata file path that records training data hash."""
     mt = (model_type or MODEL_TYPE).lower()
-    tk = (ticker or TICKER).upper()
+    tk = (ticker or cfg.TICKER).upper()
     return os.path.join(OUTPUT_DIR, f"{tk}_best_{mt}.meta.json")
 
 
@@ -71,6 +72,8 @@ def train(model, train_loader, val_loader, device, model_type: str = None,
     """
     Train the model. If *scaled_data* is provided and a checkpoint already
     exists that was trained on identical data, training is skipped entirely.
+    If data has changed but an old checkpoint exists, load it and fine-tune
+    with fewer epochs (incremental training).
     """
     mt = (model_type or "unknown").upper()
     checkpoint = get_checkpoint_path(model_type, ticker)
@@ -83,6 +86,26 @@ def train(model, train_loader, val_loader, device, model_type: str = None,
         else:
             model.load_state_dict(torch.load(checkpoint, map_location=device))
         return None     # None signals "no new training happened"
+
+    # ── Incremental training: load old weights if available ───────────────
+    max_epochs = EPOCHS
+    if os.path.exists(checkpoint):
+        print(f"\n[{mt}] Data changed, loading old checkpoint for fine-tuning ...")
+        try:
+            if _is_hybrid(model):
+                model.load_checkpoint(checkpoint, device)
+            else:
+                model.load_state_dict(torch.load(checkpoint, map_location=device))
+            max_epochs = max(10, EPOCHS // 5)   # 20% of full epochs
+            print(f"[{mt}] Fine-tune mode: {max_epochs} epochs "
+                  f"(vs {EPOCHS} full)")
+        except Exception as e:
+            print(f"[{mt}] Could not load old checkpoint ({e}), "
+                  f"training from scratch.")
+            max_epochs = EPOCHS
+    else:
+        print(f"\n[{mt}] No existing checkpoint, training from scratch "
+              f"({EPOCHS} epochs) ...")
 
     # ── Pre-train XGBoost for hybrid model ────────────────────────────────
     if _is_hybrid(model):
@@ -106,7 +129,7 @@ def train(model, train_loader, val_loader, device, model_type: str = None,
     epochs_no_improve = 0
     history = {"train_loss": [], "val_loss": []}
 
-    for epoch in range(1, EPOCHS + 1):
+    for epoch in range(1, max_epochs + 1):
         # ── Training ──────────────────────────────────────────────────────────
         model.train()
         train_loss = 0.0
@@ -136,7 +159,7 @@ def train(model, train_loader, val_loader, device, model_type: str = None,
         history["train_loss"].append(train_loss)
         history["val_loss"].append(val_loss)
 
-        print(f"[{mt}] Epoch [{epoch:3d}/{EPOCHS}]  "
+        print(f"[{mt}] Epoch [{epoch:3d}/{max_epochs}]  "
               f"Train Loss: {train_loss:.6f}  Val Loss: {val_loss:.6f}")
 
         # ── Early stopping & checkpointing ────────────────────────────────────

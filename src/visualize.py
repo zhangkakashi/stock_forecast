@@ -7,7 +7,8 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.dates import num2date, date2num
 
-from src.config import OUTPUT_DIR, TICKER
+from src import config as cfg
+from src.config import OUTPUT_DIR
 
 # ~2 months of trading days
 _LOOKBACK_DAYS = 40
@@ -153,9 +154,9 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
     fig, ax = plt.subplots(figsize=(15, 7))
 
     if len(model_names) == 1:
-        title = f"{TICKER} – {model_names[0].upper()} Future Forecast ({num_days} Days)"
+        title = f"{cfg.TICKER} - {model_names[0].upper()} Future Forecast ({num_days} Days)"
     else:
-        title = f"{TICKER} – Model Comparison ({num_days}-Day Forecast)"
+        title = f"{cfg.TICKER} - Model Comparison ({num_days}-Day Forecast)"
     fig.suptitle(title, fontsize=14, fontweight="bold")
 
     # Recent history (last ~2 months)
@@ -217,7 +218,7 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
                      crosshair_results, colors)
 
     plt.tight_layout()
-    save_path = os.path.join(OUTPUT_DIR, f"{TICKER}_forecast.png")
+    save_path = os.path.join(OUTPUT_DIR, f"{cfg.TICKER}_forecast.png")
     plt.savefig(save_path, dpi=150)
     print(f"\n[Visualize] Forecast chart saved -> {save_path}")
     plt.show()
@@ -227,7 +228,7 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
     future_dates = all_results[first_key][0]
     last_close   = actual_full[-1]
 
-    print(f"\n-- {TICKER} {num_days}-Day Forecast (Last Close: ${last_close:.2f}) --")
+    print(f"\n-- {cfg.TICKER} {num_days}-Day Forecast (Last Close: ${last_close:.2f}) --")
     print()
 
     for m in model_names:
