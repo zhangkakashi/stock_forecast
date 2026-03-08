@@ -50,6 +50,19 @@ def predict_future(model, scaled_data: np.ndarray, num_features: int,
 
     scaler = load_scaler()
 
+    # ── Get model's PREDICTION for the last day (model_base_price) ────────
+    #    Feed the window ending at the second-to-last row into the model
+    #    so we get what the model thinks "today's" close is.
+    base_window = scaled_data[-SEQ_LEN - 1:-1].copy()   # shape (SEQ_LEN, F)
+    with torch.no_grad():
+        x_base = torch.tensor(base_window, dtype=torch.float32).unsqueeze(0).to(device)
+        pred_base_scaled = model(x_base).cpu().numpy().flatten()[0]
+
+    dummy_base = np.zeros((1, num_features), dtype=np.float32)
+    dummy_base[0, 0] = pred_base_scaled
+    model_base_price = float(scaler.inverse_transform(dummy_base)[0, 0])
+
+    # ── Predict future days ───────────────────────────────────────────────
     # Start with the last SEQ_LEN rows as the context window
     window = scaled_data[-SEQ_LEN:].copy()  # shape (SEQ_LEN, F)
 
@@ -74,41 +87,43 @@ def predict_future(model, scaled_data: np.ndarray, num_features: int,
     dummy[:, 0] = predicted_scaled
     raw_future = scaler.inverse_transform(dummy)[:, 0]
 
-    # ── Get the model's "base" price (last input's Close, inverse-transformed)
-    #    This is what the model considers "today's price" in its own space
-    dummy_base = np.zeros((1, num_features), dtype=np.float32)
-    dummy_base[0, 0] = scaled_data[-1, 0]
-    model_base_price = float(scaler.inverse_transform(dummy_base)[0, 0])
 
-    # ── Extract daily returns from model prediction ───────────────────────
-    #    r[i] = predicted[i] / previous - 1
-    daily_returns = []
-    prev = model_base_price
-    for p in raw_future:
-        r = (float(p) / prev) - 1.0 if prev != 0 else 0.0
-        daily_returns.append(r)
-        prev = float(p)
+    # ── Compute daily returns using model's own baseline ─────────────────
+    #    day 1 chg% = raw[0] / model_base_price - 1
+    #      (change from model's "last day" prediction to model's "day 1")
+    #    day N chg% = raw[N] / raw[N-1] - 1
+    #      (inter-day change within model's forecast)
+    #
+    #    Example: last day close=$130, model_base=$100, raw[0]=$101
+    #      → day 1 chg = 101/100 - 1 = +1%
+    #      → adjusted day 1 = 130 * 1.01 = $131.30
+    daily_returns = np.zeros(len(raw_future))
+    if model_base_price != 0:
+        daily_returns[0] = (float(raw_future[0]) / model_base_price) - 1.0
+    for i in range(1, len(raw_future)):
+        prev_p = float(raw_future[i - 1])
+        if prev_p != 0:
+            daily_returns[i] = (float(raw_future[i]) / prev_p) - 1.0
 
     # ── Replay returns starting from the REAL last closing price ──────────
     if actual_last_close is None:
-        # Fallback: use model_base_price (same as old behaviour)
         actual_last_close = model_base_price
 
-    mt = (model_type or "unknown").upper()
-    print(f"[{mt}] Actual last close: ${actual_last_close:.2f}  |  "
-          f"Model base: ${model_base_price:.2f}  |  "
-          f"Gap: ${actual_last_close - model_base_price:+.2f}")
-
-    future_prices = []
+    future_prices = np.zeros(len(raw_future), dtype=np.float64)
     price = actual_last_close
-    for r in daily_returns:
+    for i, r in enumerate(daily_returns):
         price = price * (1.0 + r)
-        future_prices.append(price)
-    future_prices = np.array(future_prices, dtype=np.float64)
+        future_prices[i] = price
+
+    mt = (model_type or "unknown").upper()
+    print(f"[{mt}] Last close: ${actual_last_close:.2f}  |  "
+          f"Model base: ${model_base_price:.2f}  |  "
+          f"Day1 chg: {daily_returns[0]:+.2%}  →  "
+          f"Adjusted day1: ${future_prices[0]:.2f}")
 
     # Generate future business dates (trading days)
     future_dates = pd.bdate_range(start=last_date + pd.Timedelta(days=1),
                                   periods=future_days)
 
-    return future_dates, future_prices
+    return future_dates, future_prices, raw_future, np.array(daily_returns), model_base_price
 

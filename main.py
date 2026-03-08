@@ -77,9 +77,10 @@ def run_single_model(model_type, scaled_data, num_features, train_loader,
                                           ticker=cfg.TICKER)
 
     # ── Predict future ─────────────────────────────────────────────────────
-    future_dates, future_prices = None, None
+    future_dates, future_prices, raw_prices, daily_returns, model_base = \
+        None, None, None, None, None
     if args.future_days > 0:
-        future_dates, future_prices = predict_future(
+        future_dates, future_prices, raw_prices, daily_returns, model_base = predict_future(
             model            = model,
             scaled_data      = scaled_data,
             num_features     = num_features,
@@ -91,7 +92,7 @@ def run_single_model(model_type, scaled_data, num_features, train_loader,
             ticker           = cfg.TICKER,
         )
 
-    return future_dates, future_prices
+    return future_dates, future_prices, raw_prices, daily_returns, model_base
 
 
 def main():
@@ -137,10 +138,10 @@ def main():
     # Stash df on args so run_single_model can access it
     args._df = df
 
-    all_future_results = {}   # { model_name: (future_dates, future_prices) }
+    all_future_results = {}   # { model_name: (future_dates, adjusted, raw, returns, model_base) }
 
     for model_type in models_to_run:
-        future_dates, future_prices = run_single_model(
+        future_dates, future_prices, raw_prices, daily_returns, model_base = run_single_model(
             model_type   = model_type,
             scaled_data  = scaled_data,
             num_features = num_features,
@@ -151,7 +152,9 @@ def main():
             args         = args,
         )
         if future_dates is not None:
-            all_future_results[model_type] = (future_dates, future_prices)
+            all_future_results[model_type] = (future_dates, future_prices,
+                                              raw_prices, daily_returns,
+                                              model_base)
 
     # ── 5. One combined chart for all selected models ─────────────────────
     if all_future_results:

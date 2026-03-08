@@ -130,13 +130,14 @@ def _build_crosshair(ax, fig, hist_dates_num, hist_prices, all_results, colors):
 def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBACK_DAYS):
     """
     Plot ONE chart that shows recent history + every selected model's
-    future predictions, then print a comparison table to the terminal.
+    future predictions (both raw model output and return-adjusted),
+    then print a comparison table to the terminal.
 
     Parameters
     ----------
     dates        : DatetimeIndex for all historical data
     actual_full  : full Close prices (original scale)
-    all_results  : dict  { model_name: (future_dates, future_prices) }
+    all_results  : dict  { model_name: (future_dates, adjusted, raw, returns, model_base) }
     lookback_days: number of recent trading days to display (default ~2 months)
     """
     colors = {
@@ -164,19 +165,31 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
 
     ax.axvline(dates[-1], color="gray", linestyle=":", alpha=0.7, label="Forecast Start")
 
-    # Plot each model's forecast
+    # ── Build two dicts for crosshair: adjusted prices ────────────────────
+    crosshair_results = {}
+
+    # Plot each model's forecast (adjusted line = solid, raw line = dotted)
     for model_name in model_names:
-        future_dates, future_prices = all_results[model_name]
+        future_dates, adjusted_prices, raw_prices, _, _ = all_results[model_name]
         color = colors.get(model_name, "purple")
 
-        # Bridge line connecting last historical point → first forecast
+        # Bridge line (adjusted)
         ax.plot([dates[-1], future_dates[0]],
-                [actual_full[-1], future_prices[0]],
+                [actual_full[-1], adjusted_prices[0]],
                 color=color, linewidth=1.5, linestyle="--")
 
-        ax.plot(future_dates, future_prices, color=color, linewidth=2,
+        # Adjusted prices (main line)
+        ax.plot(future_dates, adjusted_prices, color=color, linewidth=2,
                 linestyle="--", marker="o", markersize=4,
-                label=f"{model_name.upper()}")
+                label=f"{model_name.upper()} (adjusted)")
+
+        # Raw model predictions (thin dotted)
+        ax.plot(future_dates, raw_prices, color=color, linewidth=1,
+                linestyle=":", alpha=0.5,
+                label=f"{model_name.upper()} (raw)")
+
+        # Use adjusted prices for crosshair
+        crosshair_results[model_name] = (future_dates, adjusted_prices)
 
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
     ax.xaxis.set_major_locator(mdates.AutoDateLocator())
@@ -189,10 +202,9 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
     ax.format_coord = lambda x, y: ""
 
     # ── Set explicit axis limits BEFORE crosshair ─────────────────────────
-    # Collect all dates to compute proper x-range
     all_plot_dates = list(recent_dates)
     for model_name in model_names:
-        future_dates, _ = all_results[model_name]
+        future_dates, _, _, _, _ = all_results[model_name]
         all_plot_dates.extend(future_dates)
     x_min = date2num(min(all_plot_dates)) - 1
     x_max = date2num(max(all_plot_dates)) + 1
@@ -200,7 +212,8 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
 
     # ── Attach interactive crosshair ──────────────────────────────────────
     hist_dates_num = [date2num(d) for d in recent_dates]
-    _build_crosshair(ax, fig, hist_dates_num, recent_prices, all_results, colors)
+    _build_crosshair(ax, fig, hist_dates_num, recent_prices,
+                     crosshair_results, colors)
 
     plt.tight_layout()
     save_path = os.path.join(OUTPUT_DIR, f"{TICKER}_forecast.png")
@@ -211,20 +224,39 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
     # ── Print comparison table ────────────────────────────────────────────
     first_key    = model_names[0]
     future_dates = all_results[first_key][0]
+    last_close   = actual_full[-1]
 
-    col_w = 15
-    header = f"  {'Date':<14}" + "".join(f" {m.upper():>{col_w}}" for m in model_names)
-    sep    = f"  {'─'*14}" + "".join(f" {'─'*col_w}" for _ in model_names)
+    print(f"\n── {TICKER} {num_days}-Day Forecast (Last Close: ${last_close:.2f}) ──")
+    print()
 
-    print(f"\n── {TICKER} {num_days}-Day Forecast ──────────────────────────────")
-    print(header)
-    print(sep)
-    for i, d in enumerate(future_dates):
-        row = f"  {d.strftime('%Y-%m-%d'):<14}"
-        for m in model_names:
-            price = all_results[m][1][i]
-            row += f"  ${price:>{col_w - 2}.2f}"
-        print(row)
-    print(sep + "\n")
+    for m in model_names:
+        _, adjusted, raw, returns, model_base = all_results[m]
+        last_date_str = dates[-1].strftime('%Y-%m-%d')
+
+        print(f"  ┌─ {m.upper()} ─────────────────────────────────────────────────────────┐")
+        print(f"  │ {'Date':<12} {'Raw Pred':>10} {'Chg%':>8} {'Adjusted':>10} {'vs Close':>10} │")
+        print(f"  │ {'─'*12} {'─'*10} {'─'*8} {'─'*10} {'─'*10} │")
+        # ── "Today" baseline row ──────────────────────────────────────────
+        print(f"  │ {last_date_str:<12}"
+              f" ${model_base:>8.2f}"
+              f" {'──':>8}"
+              f" ${last_close:>8.2f}"
+              f" {'baseline':>10}"
+              f" │  ← last day")
+        print(f"  │ {'─'*12} {'─'*10} {'─'*8} {'─'*10} {'─'*10} │")
+        # ── Future rows ───────────────────────────────────────────────────
+        for i, d in enumerate(future_dates):
+            r_pct  = returns[i] * 100
+            adj_p  = adjusted[i]
+            raw_p  = raw[i]
+            vs_close = ((adj_p / last_close) - 1.0) * 100
+            print(f"  │ {d.strftime('%Y-%m-%d'):<12}"
+                  f" ${raw_p:>8.2f}"
+                  f" {r_pct:>+7.2f}%"
+                  f" ${adj_p:>8.2f}"
+                  f" {vs_close:>+8.2f}%"
+                  f" │")
+        print(f"  └{'─'*62}┘")
+        print()
 
 
