@@ -1,10 +1,12 @@
 """
-Time-series regression models: LSTM, GRU, Transformer.
+Time-series regression models: LSTM, GRU, Transformer, Hybrid (XGBoost+LSTM).
 Use build_model() to instantiate the chosen architecture.
 """
 import math
 import torch
 import torch.nn as nn
+
+from src.hybrid_model import HybridXGBLSTMModel
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -127,12 +129,14 @@ _MODELS = {
     "lstm":        LSTMModel,
     "gru":         GRUModel,
     "transformer": TransformerModel,
+    "hybrid":      HybridXGBLSTMModel,
 }
 
 _MODEL_DESCRIPTIONS = {
     "lstm":        "LSTM (Long Short-Term Memory)    — 经典 RNN 变体，通过遗忘门控制长期记忆",
     "gru":         "GRU  (Gated Recurrent Unit)      — 比 LSTM 参数更少、训练更快，效果通常相当",
     "transformer": "Transformer (Self-Attention)      — 并行计算，直接建模任意时间步之间的依赖关系",
+    "hybrid":      "Hybrid (XGBoost + LSTM)           — XGBoost 特征筛选+残差修正，LSTM 时序预测",
 }
 
 AVAILABLE_MODELS = list(_MODELS.keys())
@@ -140,13 +144,13 @@ AVAILABLE_MODELS = list(_MODELS.keys())
 
 def list_models():
     """Print all available model architectures with descriptions."""
-    print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║                      Available Models                              ║")
-    print("╠══════════════════════════════════════════════════════════════════════╣")
+    print("\n+======================================================================+")
+    print("|                      Available Models                              |")
+    print("+======================================================================+")
     for name in AVAILABLE_MODELS:
         desc = _MODEL_DESCRIPTIONS[name]
-        print(f"║  {name:<14} │ {desc:<51} ║")
-    print("╚══════════════════════════════════════════════════════════════════════╝")
+        print(f"|  {name:<14} | {desc:<51} |")
+    print("+======================================================================+")
     print(f"\nUsage:  python main.py --model <name>")
     print(f"        python main.py --model all     (run all models)\n")
 

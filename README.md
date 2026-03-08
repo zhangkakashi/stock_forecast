@@ -1,11 +1,12 @@
-# 📈 股票价格预测 (LSTM / GRU / Transformer)
+# 📈 股票价格预测 (LSTM / GRU / Transformer / Hybrid)
 
-基于深度学习的股票收盘价预测工具。支持 **LSTM、GRU、Transformer** 三种模型，使用 Yahoo Finance 历史数据进行训练，预测未来 N 个交易日的收盘价。
+基于深度学习的股票收盘价预测工具。支持 **LSTM、GRU、Transformer、Hybrid (XGBoost+LSTM)** 四种模型，使用 Yahoo Finance 历史数据进行训练，预测未来 N 个交易日的收盘价。
 
 **特性：**
 - 🚀 **智能缓存** — 数据未变化时自动跳过训练，秒级出结果
 - 📊 **一张图对比** — 所有模型预测结果汇总到一张图，只显示近 2 个月历史 + 未来走势
 - 📦 **增量下载** — 只拉取缺失的交易日数据
+- 🌲 **混合模型** — XGBoost 特征筛选 + 残差修正，LSTM 时序预测
 
 ---
 
@@ -23,7 +24,8 @@ stock/
     ├── data_fetcher.py      # 数据下载 & 增量缓存
     ├── feature_engineering.py  # 技术指标 & MinMaxScaler
     ├── dataset.py           # PyTorch Dataset / DataLoader
-    ├── model.py             # LSTM 模型定义
+    ├── model.py             # LSTM / GRU / Transformer / Hybrid 模型定义
+    ├── hybrid_model.py      # Hybrid (XGBoost + LSTM) 混合模型
     ├── train.py             # 训练循环（早停 + 学习率调度）
     ├── evaluate.py          # 测试集评估（RMSE / MAE / MAPE）
     ├── predict.py           # 未来 N 天自回归预测
@@ -67,6 +69,7 @@ pip install -r requirements.txt
 | `scikit-learn` | MinMaxScaler、评估指标 |
 | `matplotlib` | 可视化绘图 |
 | `ta` | 技术指标计算（RSI、MACD、布林带等） |
+| `xgboost` | XGBoost 梯度提升树（Hybrid 模型的特征筛选层） |
 
 ---
 
@@ -92,6 +95,7 @@ python main.py --list_models
 python main.py --model lstm           # 只跑 LSTM
 python main.py --model gru            # 只跑 GRU
 python main.py --model transformer    # 只跑 Transformer
+python main.py --model hybrid         # 只跑 Hybrid (XGBoost+LSTM)
 ```
 
 ### 运行所有模型（显式指定）
@@ -139,7 +143,7 @@ python main.py --ticker AAPL --model transformer --start 2015-01-01 --end 2025-0
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `--ticker` | str | `SPY` | 股票代码（Yahoo Finance 格式） |
-| `--model` | str | `all` | 模型算法：`lstm`、`gru`、`transformer`、`all`（全部运行） |
+| `--model` | str | `all` | 模型算法：`lstm`、`gru`、`transformer`、`hybrid`、`all`（全部运行） |
 | `--start` | str | `2015-01-01` | 历史数据起始日期 |
 | `--end` | str | 今天 | 历史数据结束日期 |
 | `--future_days` | int | `10` | 预测未来交易日天数，设为 0 跳过 |
@@ -154,8 +158,9 @@ python main.py --ticker AAPL --model transformer --start 2015-01-01 --end 2025-0
 | **LSTM** | 长短期记忆网络 | 经典 RNN 变体，擅长时间序列，有遗忘门控制长期记忆 |
 | **GRU** | 门控循环单元 | 比 LSTM 参数更少、训练更快，效果通常相当 |
 | **Transformer** | 自注意力机制 | 并行计算、能直接建模任意时间步之间的依赖关系 |
+| **Hybrid** | XGBoost + LSTM | XGBoost 特征筛选+残差修正 → LSTM 时序预测，兼顾静态特征和时序模式 |
 
-> 不同模型的权重分别保存为 `outputs/best_model_lstm.pt`、`outputs/best_model_gru.pt`、`outputs/best_model_transformer.pt`，互不覆盖。
+> 不同模型、不同股票的权重分别保存为 `outputs/{TICKER}_best_{model}.pt`，互不覆盖。
 
 ---
 
@@ -179,8 +184,8 @@ python main.py --ticker AAPL --model transformer --start 2015-01-01 --end 2025-0
 
 | 文件 | 说明 |
 |---|---|
-| `best_model_{model}.pt` | 模型权重（按算法分别保存，互不覆盖） |
-| `best_model_{model}.meta.json` | 训练数据指纹，用于判断是否需要重新训练 |
+| `{TICKER}_best_{model}.pt` | 模型权重（按股票+算法分别保存，互不覆盖） |
+| `{TICKER}_best_{model}.meta.json` | 训练数据指纹，用于判断是否需要重新训练 |
 | `scaler.pkl` | MinMaxScaler，用于反归一化还原真实价格 |
 | `{TICKER}_forecast.png` | 近 2 个月历史 + 所有模型未来预测对比图 |
 

@@ -15,6 +15,11 @@ from torch.optim.lr_scheduler import ReduceLROnPlateau
 from src.config import LR, EPOCHS, PATIENCE, OUTPUT_DIR, MODEL_TYPE, TICKER
 
 
+def _is_hybrid(model) -> bool:
+    """Check if the model is a HybridXGBLSTMModel."""
+    return hasattr(model, "fit_xgb") and hasattr(model, "save_checkpoint")
+
+
 def get_checkpoint_path(model_type: str = None, ticker: str = None) -> str:
     """Return checkpoint path for the given model type and ticker."""
     mt = (model_type or MODEL_TYPE).lower()
@@ -73,8 +78,22 @@ def train(model, train_loader, val_loader, device, model_type: str = None,
     # ── Skip training if data hasn't changed ──────────────────────────────
     if scaled_data is not None and _is_up_to_date(model_type, scaled_data, ticker):
         print(f"\n[{mt}] Checkpoint is up-to-date, skipping training.")
-        model.load_state_dict(torch.load(checkpoint, map_location=device))
+        if _is_hybrid(model):
+            model.load_checkpoint(checkpoint, device)
+        else:
+            model.load_state_dict(torch.load(checkpoint, map_location=device))
         return None     # None signals "no new training happened"
+
+    # ── Pre-train XGBoost for hybrid model ────────────────────────────────
+    if _is_hybrid(model):
+        X_flat_list, y_flat_list = [], []
+        for X_batch, y_batch in train_loader:
+            # Use last timestep of each window as tabular features
+            X_flat_list.append(X_batch[:, -1, :].numpy())
+            y_flat_list.append(y_batch.numpy().flatten())
+        X_flat = np.concatenate(X_flat_list, axis=0)
+        y_flat = np.concatenate(y_flat_list, axis=0)
+        model.fit_xgb(X_flat, y_flat)
 
     model.to(device)
 
@@ -124,8 +143,11 @@ def train(model, train_loader, val_loader, device, model_type: str = None,
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             epochs_no_improve = 0
-            torch.save(model.state_dict(), checkpoint)
-            print(f"  ✔ Best model saved → {checkpoint} (val_loss={best_val_loss:.6f})")
+            if _is_hybrid(model):
+                model.save_checkpoint(checkpoint)
+            else:
+                torch.save(model.state_dict(), checkpoint)
+            print(f"  * Best model saved -> {checkpoint} (val_loss={best_val_loss:.6f})")
         else:
             epochs_no_improve += 1
             if epochs_no_improve >= PATIENCE:

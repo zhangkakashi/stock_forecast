@@ -18,7 +18,10 @@ def evaluate(model, test_loader, device, num_features: int,
     Returns (actuals, predictions) as 1-D numpy arrays in original price scale.
     """
     checkpoint = get_checkpoint_path(model_type, ticker)
-    model.load_state_dict(torch.load(checkpoint, map_location=device))
+    if hasattr(model, "load_checkpoint"):
+        model.load_checkpoint(checkpoint, device)
+    else:
+        model.load_state_dict(torch.load(checkpoint, map_location=device))
     model.to(device)
     model.eval()
 
@@ -53,11 +56,11 @@ def evaluate(model, test_loader, device, num_features: int,
     mape = np.mean(np.abs((actual_prices - pred_prices) / actual_prices)) * 100
 
     mt = (model_type or "unknown").upper()
-    print(f"\n── {mt} Test-Set Evaluation ──────────────────────────")
+    print(f"\n-- {mt} Test-Set Evaluation --------------------------")
     print(f"  RMSE : {rmse:.4f}")
     print(f"  MAE  : {mae:.4f}")
     print(f"  MAPE : {mape:.2f}%")
-    print(f"─────────────────────────────────────────────────\n")
+    print(f"-------------------------------------------------\n")
 
     return actual_prices, pred_prices
 

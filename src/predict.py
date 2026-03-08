@@ -44,7 +44,10 @@ def predict_future(model, scaled_data: np.ndarray, num_features: int,
     """
     # Load best checkpoint
     checkpoint = get_checkpoint_path(model_type, ticker)
-    model.load_state_dict(torch.load(checkpoint, map_location=device))
+    if hasattr(model, "load_checkpoint"):
+        model.load_checkpoint(checkpoint, device)
+    else:
+        model.load_state_dict(torch.load(checkpoint, map_location=device))
     model.to(device)
     model.eval()
 
@@ -118,7 +121,7 @@ def predict_future(model, scaled_data: np.ndarray, num_features: int,
     mt = (model_type or "unknown").upper()
     print(f"[{mt}] Last close: ${actual_last_close:.2f}  |  "
           f"Model base: ${model_base_price:.2f}  |  "
-          f"Day1 chg: {daily_returns[0]:+.2%}  →  "
+          f"Day1 chg: {daily_returns[0]:+.2%}  ->  "
           f"Adjusted day1: ${future_prices[0]:.2f}")
 
     # Generate future business dates (trading days)

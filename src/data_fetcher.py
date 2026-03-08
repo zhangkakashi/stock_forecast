@@ -50,11 +50,11 @@ def _download(ticker: str, start: str, end: str,
     If *allow_empty* is True the function returns None instead of raising
     when Yahoo returns no rows (e.g. the gap spans only holidays/weekends).
     """
-    print(f"[DataFetcher] Downloading {ticker}  {start} → {end} ...")
+    print(f"[DataFetcher] Downloading {ticker}  {start} -> {end} ...")
     df = yf.download(ticker, start=start, end=end, auto_adjust=True)
     if df.empty:
         if allow_empty:
-            print(f"[DataFetcher] No new data for {ticker} in {start} → {end} (non-trading days?)")
+            print(f"[DataFetcher] No new data for {ticker} in {start} -> {end} (non-trading days?)")
             return None
         raise ValueError(f"No data returned for ticker '{ticker}'. "
                          "Check the symbol and date range.")
@@ -84,7 +84,7 @@ def load_data(ticker: str, start: str, end: str) -> pd.DataFrame:
 
         if not need_before and not need_after:
             # Cache fully covers the request
-            print(f"[DataFetcher] Cache hit  ({cache_start.date()} → {cache_end.date()})")
+            print(f"[DataFetcher] Cache hit  ({cache_start.date()} -> {cache_end.date()})")
             df = cached.loc[req_start:req_end]
             return df
 
@@ -110,8 +110,8 @@ def load_data(ticker: str, start: str, end: str) -> pd.DataFrame:
         # Save updated cache
         save_path = _cache_path(ticker)
         combined.to_csv(save_path)
-        print(f"[DataFetcher] Cache updated → {save_path}  "
-              f"({combined.index.min().date()} → {combined.index.max().date()})")
+        print(f"[DataFetcher] Cache updated -> {save_path}  "
+              f"({combined.index.min().date()} -> {combined.index.max().date()})")
 
         return combined.loc[req_start:req_end]
 

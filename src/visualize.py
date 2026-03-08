@@ -102,7 +102,7 @@ def _build_crosshair(ax, fig, hist_dates_num, hist_prices, all_results, colors):
 
         # Separator (gray)
         annots[1].xy = (x_cursor, event.ydata)
-        annots[1].set_text(f"  {'─' * 28}")
+        annots[1].set_text(f"  {'-' * 28}")
         annots[1].set_color("gray")
         annots[1].set_fontweight("normal")
         annots[1].xyann = (x_off, y_top - line_h)
@@ -144,6 +144,7 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
         "lstm":        "#d62728",       # dark red
         "gru":         "#2ca02c",       # dark green
         "transformer": "#e67e00",       # dark orange
+        "hybrid":      "#9467bd",       # purple
     }
     model_names = list(all_results.keys())
     num_days    = len(next(iter(all_results.values()))[1])
@@ -218,7 +219,7 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
     plt.tight_layout()
     save_path = os.path.join(OUTPUT_DIR, f"{TICKER}_forecast.png")
     plt.savefig(save_path, dpi=150)
-    print(f"\n[Visualize] Forecast chart saved → {save_path}")
+    print(f"\n[Visualize] Forecast chart saved -> {save_path}")
     plt.show()
 
     # ── Print comparison table ────────────────────────────────────────────
@@ -226,37 +227,37 @@ def plot_combined_results(dates, actual_full, all_results, lookback_days=_LOOKBA
     future_dates = all_results[first_key][0]
     last_close   = actual_full[-1]
 
-    print(f"\n── {TICKER} {num_days}-Day Forecast (Last Close: ${last_close:.2f}) ──")
+    print(f"\n-- {TICKER} {num_days}-Day Forecast (Last Close: ${last_close:.2f}) --")
     print()
 
     for m in model_names:
         _, adjusted, raw, returns, model_base = all_results[m]
         last_date_str = dates[-1].strftime('%Y-%m-%d')
 
-        print(f"  ┌─ {m.upper()} ─────────────────────────────────────────────────────────┐")
-        print(f"  │ {'Date':<12} {'Raw Pred':>10} {'Chg%':>8} {'Adjusted':>10} {'vs Close':>10} │")
-        print(f"  │ {'─'*12} {'─'*10} {'─'*8} {'─'*10} {'─'*10} │")
-        # ── "Today" baseline row ──────────────────────────────────────────
-        print(f"  │ {last_date_str:<12}"
+        print(f"  +- {m.upper()} " + "-" * (62 - len(m.upper()) - 4) + "+")
+        print(f"  | {'Date':<12} {'Raw Pred':>10} {'Chg%':>8} {'Adjusted':>10} {'vs Close':>10} |")
+        print(f"  | {'-'*12} {'-'*10} {'-'*8} {'-'*10} {'-'*10} |")
+        # -- "Today" baseline row --
+        print(f"  | {last_date_str:<12}"
               f" ${model_base:>8.2f}"
-              f" {'──':>8}"
+              f" {'--':>8}"
               f" ${last_close:>8.2f}"
               f" {'baseline':>10}"
-              f" │  ← last day")
-        print(f"  │ {'─'*12} {'─'*10} {'─'*8} {'─'*10} {'─'*10} │")
-        # ── Future rows ───────────────────────────────────────────────────
+              f" |  <- last day")
+        print(f"  | {'-'*12} {'-'*10} {'-'*8} {'-'*10} {'-'*10} |")
+        # -- Future rows --
         for i, d in enumerate(future_dates):
             r_pct  = returns[i] * 100
             adj_p  = adjusted[i]
             raw_p  = raw[i]
             vs_close = ((adj_p / last_close) - 1.0) * 100
-            print(f"  │ {d.strftime('%Y-%m-%d'):<12}"
+            print(f"  | {d.strftime('%Y-%m-%d'):<12}"
                   f" ${raw_p:>8.2f}"
                   f" {r_pct:>+7.2f}%"
                   f" ${adj_p:>8.2f}"
                   f" {vs_close:>+8.2f}%"
-                  f" │")
-        print(f"  └{'─'*62}┘")
+                  f" |")
+        print(f"  +{'-'*62}+")
         print()
 
 
