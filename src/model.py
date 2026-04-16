@@ -37,8 +37,8 @@ class LSTMModel(nn.Module):
 # ═══════════════════════════════════════════════════════════════════════════════
 class GRUModel(nn.Module):
     """
-    GRU (Gated Recurrent Unit) — 比 LSTM 参数更少，训练更快，
-    在很多时间序列任务上效果与 LSTM 相当。
+    GRU (Gated Recurrent Unit) — Fewer parameters than LSTM, faster to train,
+    and often achieves comparable performance on time-series tasks.
     """
     def __init__(self, input_size: int, hidden_size: int, num_layers: int,
                  dropout: float = 0.2):
@@ -83,11 +83,13 @@ class PositionalEncoding(nn.Module):
 
 class TransformerModel(nn.Module):
     """
-    Transformer Encoder 用于时间序列回归。
-    使用 Multi-Head Self-Attention 捕捉序列中任意两个时间步之间的依赖关系，
-    不像 RNN 受限于顺序传播，理论上更擅长捕捉长距离依赖。
+    Transformer Encoder for time-series regression.
+    Uses Multi-Head Self-Attention to capture dependencies between any two
+    time steps in the sequence. Unlike RNNs, which propagate information
+    sequentially, Transformers are theoretically better at capturing
+    long-range dependencies.
 
-    架构：Input Projection → Positional Encoding → N × TransformerEncoderLayer → FC
+    Architecture: Input Projection -> Positional Encoding -> N x TransformerEncoderLayer -> FC
     """
     def __init__(self, input_size: int, hidden_size: int, num_layers: int,
                  dropout: float = 0.2, nhead: int = 4):
@@ -133,10 +135,10 @@ _MODELS = {
 }
 
 _MODEL_DESCRIPTIONS = {
-    "lstm":        "LSTM (Long Short-Term Memory)    — 经典 RNN 变体，通过遗忘门控制长期记忆",
-    "gru":         "GRU  (Gated Recurrent Unit)      — 比 LSTM 参数更少、训练更快，效果通常相当",
-    "transformer": "Transformer (Self-Attention)      — 并行计算，直接建模任意时间步之间的依赖关系",
-    "hybrid":      "Hybrid (XGBoost + LSTM)           — XGBoost 特征筛选+残差修正，LSTM 时序预测",
+    "lstm":        "LSTM (Long Short-Term Memory)    — Classic RNN variant with forget gates for long-term memory",
+    "gru":         "GRU  (Gated Recurrent Unit)      — Fewer params than LSTM, faster training, similar performance",
+    "transformer": "Transformer (Self-Attention)      — Parallel computation, models dependencies between any time steps",
+    "hybrid":      "Hybrid (XGBoost + LSTM)           — XGBoost feature selection + residual correction, LSTM time-series",
 }
 
 AVAILABLE_MODELS = list(_MODELS.keys())

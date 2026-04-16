@@ -80,7 +80,11 @@ def load_data(ticker: str, start: str, end: str) -> pd.DataFrame:
         cache_end   = cached.index.max()
 
         need_before = req_start < cache_start
-        need_after  = req_end   > cache_end + timedelta(days=1)
+        # yfinance `end` is exclusive, so to get data for req_end we must
+        # pass end = req_end + 1 day.  The cache is "complete" only when
+        # cache_end >= req_end.  Use >= to avoid off-by-one: if today is a
+        # trading day and cache_end == yesterday, we still need to fetch.
+        need_after  = req_end > cache_end
 
         if not need_before and not need_after:
             # Cache fully covers the request
@@ -99,7 +103,10 @@ def load_data(ticker: str, start: str, end: str) -> pd.DataFrame:
         if need_after:
             # Start one day after the last cached date
             fetch_start = (cache_end + timedelta(days=1)).strftime("%Y-%m-%d")
-            late = _download(ticker, fetch_start, end, allow_empty=True)
+            # yfinance end is exclusive – add 1 day so the end date itself
+            # is included in the request
+            fetch_end = (req_end + timedelta(days=1)).strftime("%Y-%m-%d")
+            late = _download(ticker, fetch_start, fetch_end, allow_empty=True)
             if late is not None:
                 parts.append(late)
 
@@ -116,7 +123,9 @@ def load_data(ticker: str, start: str, end: str) -> pd.DataFrame:
         return combined.loc[req_start:req_end]
 
     # No cache at all – full download
-    df = _download(ticker, start, end)
+    # yfinance end is exclusive, add 1 day so end date is included
+    dl_end = (req_end + timedelta(days=1)).strftime("%Y-%m-%d")
+    df = _download(ticker, start, dl_end)
     save_path = _cache_path(ticker)
     df.to_csv(save_path)
     print(f"[DataFetcher] Cached to {save_path}")
